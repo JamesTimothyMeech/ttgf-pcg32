@@ -19,7 +19,7 @@
 //   ui_in[0]   run         1 = run, 0 = freeze (nothing is lost)
 //   uo_out     byte        output bytes; each word is sent low byte first
 //   uio_out[0] word_strobe high while uo_out holds the first byte of a word
-//   uio_out[1] byte_strobe high for one clock each time uo_out changes
+//   uio_out[1] byte_strobe high for one clock each time a new byte appears on uo_out
 //
 // The seed is fixed: initstate = 42, initseq = 54, as in ref/pcg32_ref.c.
 `default_nettype none

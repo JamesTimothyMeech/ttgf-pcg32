@@ -8,7 +8,8 @@
 # It works on a copy of this repo in ./harden (ignored by git), because TT's
 # tools expect the project to be its own git repository.
 #
-# Needs Docker, iverilog, uv, and a Python with cocotb (set COCOTB_PY to it).
+# Needs Docker, iverilog, and a venv with uv and test/requirements.txt installed
+# (COCOTB_VENV, default ../pcg-project/.venv).
 # The first run makes .venv-tt (Python 3.13, TT's tools, LibreLane) and
 # downloads the LibreLane image (~7.5 GB) and the gf180mcu PDK.
 set -euo pipefail
@@ -51,7 +52,8 @@ deactivate
 
 echo "== 2. gl_test: cocotb tests on the routed netlist"
 PDK_VERSION=$(python3 -c "import json; print(json.load(open('tt_submission/pdk.json'))['PDK_VERSION'])")
-export PDK_ROOT="$HOME/.ciel/ciel/gf180mcu/versions/$PDK_VERSION"   # where LibreLane put the PDK
+# Use the caller's PDK_ROOT if set (LibreLane hardened with it), else where LibreLane put the PDK.
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel/ciel/gf180mcu/versions/$PDK_VERSION}"
 cp runs/wokwi/final/pnl/*.pnl.v test/gate_level_netlist.v
 source "$COCOTB_VENV/bin/activate"
 (cd test && make GATES=yes)
@@ -71,7 +73,9 @@ docker run --rm -v "$WORK:$WORK" -v "$HOME/.ciel-precheck:/home/runner/pdk" \
                   in base.overrideAttrs (o: { buildInputs = o.buildInputs ++ [ pkgs.python311 pkgs.procps pkgs.git ];
                                               LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib"; })' \
     --run "python3 -m venv /tmp/venv && . /tmp/venv/bin/activate && pip install -q -r requirements.txt &&
-           python precheck.py --gds $GDS --tech gf180mcuD; chown -R $(id -u):$(id -g) $WORK"
+           python precheck.py --gds '$GDS' --tech gf180mcuD; status=\$?;
+           chown -R $(id -u):$(id -g) '$WORK'; exit \$status" \
+    || { echo "== precheck FAILED"; exit 1; }
 cat tt/precheck/reports/results.md
 grep -q '❌' tt/precheck/reports/results.md && { echo "== precheck FAILED"; exit 1; }
 echo "== All three checks passed. Layout, logs and reports are in $WORK"
