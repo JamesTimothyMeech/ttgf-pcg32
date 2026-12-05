@@ -1,0 +1,39 @@
+# The design on the TT FPGA Development Kit (iCE40UP5K, RP2350 demoboard, SDK ttdbv3 2026-01-13), 2026-12-05
+# Bitstream: src/tt_um_jamestimothymeech_pcg32.sv in pcg-project's fpga/fpga_top.sv, yowasp-yosys 0.62 + nextpnr-ice40 (max 30.8 MHz)
+
+## 1. test/test.py on the board under microcotb, before seed loading (8 tests, NWORDS=20, NLONG=40, SDK single clock pulses)
+pcg32: word 0 = 0xa15c02b7
+pcg32: word 1 = 0x7b47f409
+pcg32: word 2 = 0xba1d3330
+pcg32: word 3 = 0x83d2f293
+pcg32: word 4 = 0xbfa4784b
+pcg32: word 5 = 0xcbed606e
+All 8 tests passed
+  PASS  test_golden_and_stream                    0.0000ns  7.0000s
+  PASS  test_random_stalls                        0.0000ns  5.0000s
+  PASS  test_idle_after_reset                     0.0000ns  5.0000s
+  PASS  test_reset_mid_round                      0.0000ns  41.0000s
+  PASS  test_long_freezes                         0.0000ns  27.0000s
+  PASS  test_alternating_run                      0.0000ns  39.0000s
+  PASS  test_long_bursts                          0.0000ns  14.0000s
+  PASS  test_ignored_inputs                       0.0000ns  6.0000s
+Real run time: 144.0000s (0.00 steps/s avg)
+
+## 2. PIO capture at a 16 MHz project clock (pcg-project host/capture_host.py --project pcg32_gf)
+16,000,000 bytes in 43 s; first 4096 words match the C reference;
+cmp with pcg-project sim/obj_stream/Vpcg32 (the RTL stream checked against the C code): identical
+
+## 3. With seed loading: test/test.py, 11 tests, on the board under microcotb
+All 11 tests passed
+  PASS  test_golden_and_stream                    0.0000ns  6.0000s
+  PASS  test_random_stalls                        0.0000ns  5.0000s
+  PASS  test_idle_after_reset                     0.0000ns  5.0000s
+  PASS  test_reset_mid_round                      0.0000ns  41.0000s
+  PASS  test_long_freezes                         0.0000ns  27.0000s
+  PASS  test_alternating_run                      0.0000ns  40.0000s
+  PASS  test_long_bursts                          0.0000ns  14.0000s
+  PASS  test_ignored_inputs                       0.0000ns  6.0000s
+  PASS  test_load_seed                            0.0000ns  20.0000s
+  PASS  test_load_mid_stream                      0.0000ns  14.0000s
+  PASS  test_reset_beats_load                     0.0000ns  12.0000s
+Real run time: 190.0000s (0.00 steps/s avg)
