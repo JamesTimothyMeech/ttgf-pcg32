@@ -76,10 +76,19 @@ async def tick(dut):
         await FallingEdge(dut.clk)
 
 
-def ref_words(n):
-    """The first n words of the reference generator."""
-    ref = PCG32()
+def ref_words(n, initstate=42):
+    """The first n words of the reference generator, pcg32_srandom_r(initstate, 54)."""
+    ref = PCG32(initstate)
     return [ref.next() for _ in range(n)]
+
+
+M64 = (1 << 64) - 1
+MULT, INC = 6364136223846793005, 109              # INC = 54*2 + 1
+
+
+def seeded_state(initstate):
+    """The state pcg32_srandom_r(initstate, 54) leaves: what to load."""
+    return ((INC + initstate) * MULT + INC) & M64
 
 
 def quiet(dut):
@@ -124,9 +133,10 @@ def stalls(prob, rng):
 
 
 def drive(dut, run, noise=None):
-    """Set run; with a noise rng, also put random values on every ignored input."""
+    """Set run; with a noise rng, also put random values on every ignored input
+    (ui_in[7:2]: the seed pins are ignored while load, ui_in[1], is low)."""
     if noise:
-        dut.ui_in.value = run | (noise.getrandbits(7) << 1)
+        dut.ui_in.value = run | (noise.getrandbits(6) << 2)
         dut.uio_in.value = noise.getrandbits(8) & UIO_NOISE
         if not ON_BOARD:
             dut.ena.value = noise.getrandbits(1)
@@ -287,9 +297,51 @@ async def test_long_bursts(dut):
 
 @cocotb.test()
 async def test_ignored_inputs(dut):
-    """Random ui_in[7:1], uio_in and ena every clock, with stalls: output still
+    """Random ui_in[7:2], uio_in and ena every clock, with stalls: output still
     bit-exact (read_words also checks uio_oe and uio_out[7:2] every clock)."""
     await start(dut)
     rng = Rng(5)
     got = await read_words(dut, NWORDS // 2, stalls(0.25, rng), noise=rng)
     assert got == ref_words(NWORDS // 2)
+
+
+async def load_state(dut, state, run=0):
+    """Hold load high for 16 clocks, giving state on ui_in[5:2], most significant
+    4 bits first; run may be high too (load wins). The outputs stay cleared."""
+    for i in range(15, -1, -1):
+        dut.ui_in.value = 0b10 | (((state >> (4 * i)) & 0xF) << 2) | run
+        await tick(dut)
+        assert int(dut.uo_out.value) == 0, "uo_out not cleared while loading"
+        assert int(dut.uio_out.value) & 0b11 == 0, "strobe while loading"
+    dut.ui_in.value = 0
+
+
+@cocotb.test()
+async def test_load_seed(dut):
+    """Load the state for several initstates (0, 1, 42, all ones, random): each
+    stream matches pcg32_srandom_r(initstate, 54); reset then brings back 42."""
+    await start(dut)
+    rng = Rng(6)
+    n = max(NWORDS // 4, 8)
+    for initstate in [0, 1, 42, M64, rng.getrandbits(32) << 32 | rng.getrandbits(32)]:
+        await load_state(dut, seeded_state(initstate))
+        got = await read_words(dut, n, stalls(0.2, rng))
+        assert got == ref_words(n, initstate), f"bad stream for initstate {initstate:#x}"
+    await reset(dut)
+    assert await read_words(dut, 6) == GOLDEN
+
+
+@cocotb.test()
+async def test_load_mid_stream(dut):
+    """Load at awkward points (mid-byte, on byte and round edges), with run high
+    or low during the load: the new stream starts cleanly and bit-exact."""
+    await start(dut)
+    rng = Rng(7)
+    for nwords, extra, run in [(1, 5, 0), (0, 16, 1), (2, 63, 0), (1, 0, 1), (3, 40, 1)]:
+        await read_words(dut, nwords, stalls(0.3, rng))
+        await run_clocks(dut, extra)
+        initstate = rng.getrandbits(32)
+        await load_state(dut, seeded_state(initstate), run)
+        got = await read_words(dut, 4, stalls(0.3, rng))
+        assert got == ref_words(4, initstate), f"bad stream after load ({nwords}, {extra}, {run})"
+

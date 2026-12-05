@@ -17,11 +17,19 @@
 //
 // Pins:
 //   ui_in[0]   run         1 = run, 0 = freeze (nothing is lost)
+//   ui_in[1]   load        1 = load a new state, 4 bits per clock (see below)
+//   ui_in[5:2] seed        the 4 state bits to load on this clock
 //   uo_out     byte        output bytes; each word is sent low byte first
 //   uio_out[0] word_strobe high while uo_out holds the first byte of a word
 //   uio_out[1] byte_strobe high for one clock each time a new byte appears on uo_out
 //
-// The seed is fixed: initstate = 42, initseq = 54, as in ref/pcg32_ref.c.
+// Reset seeds it as in ref/pcg32_ref.c: initstate = 42, initseq = 54.
+//
+// Loading a new seed: hold load high for 16 clocks and give the 64-bit state on
+// ui_in[5:2], most significant 4 bits first. Load acts like a reset except
+// that the state is the one loaded; the stream starts when load goes low.
+// The stream (initseq = 54) is fixed. To get pcg32_srandom_r(initstate, 54),
+// load state = (INC + initstate) * MULT + INC  (mod 2^64), where INC = 109.
 `default_nettype none
 module tt_um_jamestimothymeech_pcg32 (
     input  wire [7:0] ui_in,
@@ -42,7 +50,9 @@ module tt_um_jamestimothymeech_pcg32 (
     localparam logic [63:0] INC    = {INITSEQ[62:0], 1'b1};
     localparam logic [63:0] SEEDED = (INC + INITSTATE) * MULT + INC;
 
-    wire run = ui_in[0];
+    wire       run  = ui_in[0];
+    wire       load = ui_in[1];
+    wire [3:0] seed = ui_in[5:2];
 
     logic [63:0] state;      // the PCG state; constant for a whole round
     logic [63:0] shifted;    // 2*acc + INC[k]: the running sum, ready for this clock
@@ -89,6 +99,15 @@ module tt_um_jamestimothymeech_pcg32 (
             out_byte    <= '0;
             word_strobe <= 1'b0;
             byte_strobe <= 1'b0;
+        end else if (load) begin                   // like reset, but shift in the state
+            state       <= {state[59:0], seed};
+            shifted     <= {63'd0, INC[63]};
+            addend      <= MULT[63] ? {state[59:0], seed} : 64'd0;
+            cnt         <= '0;
+            next_byte   <= '0;
+            out_byte    <= '0;
+            word_strobe <= 1'b0;
+            byte_strobe <= 1'b0;
         end else begin
             byte_strobe <= 1'b0;
             if (run) begin
@@ -113,5 +132,5 @@ module tt_um_jamestimothymeech_pcg32 (
     assign uio_out = {6'd0, byte_strobe, word_strobe};
     assign uio_oe  = 8'b0000_0011;                 // uio[1:0] are outputs
 
-    wire _unused = &{ena, uio_in, ui_in[7:1], 1'b0};
+    wire _unused = &{ena, uio_in, ui_in[7:6], 1'b0};
 endmodule
