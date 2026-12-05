@@ -10,9 +10,11 @@ built one bit per clock. Every 64 clocks it produces one 32-bit word, sent on
 `uo_out` as four bytes, low byte first, one new byte every 16 clocks while
 `ui_in[0]` (run) is high.
 
-- `uio_out[1]` (byte_strobe) is high for one clock each time `uo_out` changes.
+- `uio_out[1]` (byte_strobe) is high for one clock each time a new byte appears on
+  `uo_out` (even if it has the same value as the last one).
 - `uio_out[0]` (word_strobe) is high while `uo_out` holds the first byte of a word.
-- `run` low freezes the design; no byte is lost.
+- `run` low freezes the design; no byte is lost. `uo_out` and word_strobe hold,
+  but byte_strobe still drops after its one clock, so read the byte on that clock.
 
 The layout meets timing up to 35 MHz at every process corner (typical parts
 should reach about 70 MHz). At 35 MHz it gives 2.2 MB/s of random bytes.

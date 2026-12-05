@@ -1,18 +1,79 @@
 # cocotb tests for tt_um_jamestimothymeech_pcg32: a new byte every 16 run-clocks, flagged by
 # uio_out[1] (byte_strobe); uio_out[0] (word_strobe) marks the first byte of a word.
-# Only the pins are used, so the same tests run on the RTL and on the routed netlist.
-import itertools
-import os
-import random
+# Only the pins are used, so the same tests run on the RTL, on the routed netlist,
+# and on the TT demoboard (FPGA or chip) under microcotb: see test/board/.
+import sys
 
-import cocotb
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, FallingEdge
+ON_BOARD = sys.implementation.name == "micropython"
+
+if ON_BOARD:
+    # On the demoboard the RP2350 drives the real pins. It cannot see uio_oe or
+    # drive ena, and uio[1:0] are the design's outputs, so it only drives uio[7:2].
+    import microcotb as cocotb
+    from ttboard.demoboard import DemoBoard
+    cocotb.set_runner_scope(__name__)
+    NWORDS, NLONG = 20, 40          # each clock edge is a Python call: keep it short
+    UIO_NOISE = 0b1111_1100
+else:
+    import os
+    import cocotb
+    from cocotb.clock import Clock
+    from cocotb.triggers import FallingEdge
+    NWORDS = int(os.environ.get("NWORDS", "200"))
+    NLONG = max(NWORDS, 300)
+    UIO_NOISE = 0xFF
 
 from pcg32 import PCG32
 
-NWORDS = int(os.environ.get("NWORDS", "200"))
 GOLDEN = [0xA15C02B7, 0x7B47F409, 0xBA1D3330, 0x83D2F293, 0xBFA4784B, 0xCBED606E]
+
+
+class Rng:
+    """Small seeded random generator (xorshift32): MicroPython has no
+    random.Random, and this gives the same sequence everywhere."""
+    def __init__(self, seed):
+        self.s = (seed * 2654435761 + 1) & 0xFFFFFFFF or 1
+
+    def getrandbits(self, n):
+        s = self.s
+        s ^= (s << 13) & 0xFFFFFFFF
+        s ^= s >> 17
+        s ^= (s << 5) & 0xFFFFFFFF
+        self.s = s
+        return s >> (32 - n)
+
+    def random(self):
+        return self.getrandbits(24) / (1 << 24)
+
+    def randint(self, a, b):
+        return a + self.getrandbits(16) % (b - a + 1)
+
+
+def repeat(value, n=None):
+    """value n times, or forever (like itertools.repeat)."""
+    i = 0
+    while n is None or i < n:
+        yield value
+        i += 1
+
+
+def cycle(values):
+    """values over and over (like itertools.cycle)."""
+    while True:
+        for v in values:
+            yield v
+
+
+async def tick(dut):
+    """One clock: inputs set before it take effect at its rising edge, and the
+    outputs read after it are the ones that edge produced. In simulation, wait
+    for the falling edge. On the board, give one clock pulse from the SDK:
+    microcotb's Clock does not reach the project clock on TT FPGA boards
+    (firmware ttdbv3 2026-01-13; Pat's tt_um_factory_test.test_counter fails too)."""
+    if ON_BOARD:
+        DemoBoard.get().clock_project_once()
+    else:
+        await FallingEdge(dut.clk)
 
 
 def ref_words(n):
@@ -23,39 +84,52 @@ def ref_words(n):
 
 def quiet(dut):
     """run low, ignored inputs back to their defaults."""
-    dut.ena.value = 1
+    if not ON_BOARD:
+        dut.ena.value = 1
     dut.ui_in.value = 0
     dut.uio_in.value = 0
+
+
+def check_static_pins(dut, uio):
+    """uio_oe == 0b11 and uio_out[7:2] == 0 (only visible in simulation)."""
+    if not ON_BOARD:
+        assert int(dut.uio_oe.value) == 0b11, "uio_oe must be 0b00000011"
+        assert uio >> 2 == 0, "uio_out[7:2] must be 0"
 
 
 async def reset(dut, cycles=10):
     """Hold rst_n low for some clocks (clock already running); release on a falling edge."""
     quiet(dut)
-    await FallingEdge(dut.clk)
+    await tick(dut)
     dut.rst_n.value = 0
-    await ClockCycles(dut.clk, cycles)
-    await FallingEdge(dut.clk)
+    for _ in range(cycles + 1):
+        await tick(dut)
     dut.rst_n.value = 1
     assert int(dut.uo_out.value) == 0, "uo_out not 0 after reset"
-    assert int(dut.uio_out.value) == 0, "strobes not 0 after reset"
+    assert int(dut.uio_out.value) & 0b11 == 0, "strobes not 0 after reset"
 
 
 async def start(dut):
-    cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())   # 50 MHz
+    if ON_BOARD:
+        dut.uio_oe_pico.value = UIO_NOISE    # RP2350 drives uio[7:2], reads uio[1:0]
+    else:
+        cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())   # 50 MHz
     await reset(dut)
 
 
 def stalls(prob, rng):
     """run is low with probability prob on each clock."""
-    return (int(rng.random() >= prob) for _ in itertools.count())
+    while True:
+        yield int(rng.random() >= prob)
 
 
 def drive(dut, run, noise=None):
     """Set run; with a noise rng, also put random values on every ignored input."""
     if noise:
         dut.ui_in.value = run | (noise.getrandbits(7) << 1)
-        dut.uio_in.value = noise.getrandbits(8)
-        dut.ena.value = noise.getrandbits(1)
+        dut.uio_in.value = noise.getrandbits(8) & UIO_NOISE
+        if not ON_BOARD:
+            dut.ena.value = noise.getrandbits(1)
     else:
         dut.ui_in.value = run
 
@@ -66,18 +140,17 @@ async def read_words(dut, n, runs=None, noise=None):
       - exactly 16 run-clocks between bytes, word_strobe on the first byte of a word;
       - uo_out and word_strobe change only with byte_strobe, which needs run=1
         (so a frozen design holds its pins);
-      - uio_oe == 0b11 and uio_out[7:2] == 0."""
-    runs = runs or itertools.repeat(1)
+      - uio_oe == 0b11 and uio_out[7:2] == 0 (in simulation)."""
+    runs = runs or repeat(1)
     words, word, nbytes, count = [], 0, 0, 0
     prev_uo, prev_ws = int(dut.uo_out.value), int(dut.uio_out.value) & 1
     while len(words) < n:
         run = next(runs)
         drive(dut, run, noise)
-        await FallingEdge(dut.clk)                  # one rising edge has passed
+        await tick(dut)                             # one rising edge has passed
         count += run
         uo, uio = int(dut.uo_out.value), int(dut.uio_out.value)
-        assert int(dut.uio_oe.value) == 0b11, "uio_oe must be 0b00000011"
-        assert uio >> 2 == 0, "uio_out[7:2] must be 0"
+        check_static_pins(dut, uio)
         strobe, ws = bool(uio & 2), uio & 1
         if not strobe:                              # no new byte: nothing may change
             assert (uo, ws) == (prev_uo, prev_ws), "pins changed without byte_strobe"
@@ -102,7 +175,7 @@ async def run_clocks(dut, n):
     """Give n run-clocks without reading anything."""
     dut.ui_in.value = 1
     for _ in range(n):
-        await FallingEdge(dut.clk)
+        await tick(dut)
     dut.ui_in.value = 0
 
 
@@ -121,7 +194,7 @@ async def test_golden_and_stream(dut):
 async def test_random_stalls(dut):
     """run drops about one clock in four; nothing is lost or repeated."""
     await start(dut)
-    got = await read_words(dut, NWORDS // 2, stalls(0.25, random.Random(1)))
+    got = await read_words(dut, NWORDS // 2, stalls(0.25, Rng(1)))
     assert got == ref_words(NWORDS // 2)
 
 
@@ -130,13 +203,14 @@ async def test_idle_after_reset(dut):
     """Until run is first raised: no strobes and uo_out stays 0, even with noise
     on the ignored inputs. Then the stream starts at the first golden word."""
     await start(dut)
-    rng = random.Random(2)
+    rng = Rng(2)
     for _ in range(500):
         drive(dut, 0, rng)
-        await FallingEdge(dut.clk)
+        await tick(dut)
         assert int(dut.uo_out.value) == 0, "uo_out changed before run"
-        assert int(dut.uio_out.value) == 0, "strobe before run"
-        assert int(dut.uio_oe.value) == 0b11, "uio_oe must be 0b00000011"
+        uio = int(dut.uio_out.value)
+        assert uio & 0b11 == 0, "strobe before run"
+        check_static_pins(dut, uio)
     quiet(dut)
     assert await read_words(dut, 6) == GOLDEN
 
@@ -146,7 +220,7 @@ async def test_reset_mid_round(dut):
     """Reset at awkward points (mid-byte, on byte and round boundaries, while
     frozen or running, one-clock pulse): the stream restarts bit-exact."""
     await start(dut)
-    rng = random.Random(3)
+    rng = Rng(3)
     # (words read first, then extra run-clocks, reset length, run during reset)
     cases = [(0, 5, 10, 0), (1, 37, 1, 1), (2, 16, 3, 0), (0, 63, 1, 0),
              (3, 78, 2, 1), (1, 0, 1, 1), (2, 31, 5, 1), (0, 1, 1, 0), (0, 15, 1, 1)]
@@ -157,11 +231,11 @@ async def test_reset_mid_round(dut):
         dut.rst_n.value = 0
         dut.ui_in.value = run
         for _ in range(rclocks):
-            await FallingEdge(dut.clk)
+            await tick(dut)
         dut.rst_n.value = 1
         dut.ui_in.value = 0
         assert int(dut.uo_out.value) == 0, f"uo_out not cleared by reset {case}"
-        assert int(dut.uio_out.value) == 0, f"strobes not cleared by reset {case}"
+        assert int(dut.uio_out.value) & 0b11 == 0, f"strobes not cleared by reset {case}"
         got = await read_words(dut, 8, stalls(0.3, rng))
         assert got == ref_words(8), f"bad restart after reset {case}"
 
@@ -172,7 +246,7 @@ def long_freezes(points, length):
     total = 0
     while True:
         if total in points:
-            yield from itertools.repeat(0, length)
+            yield from repeat(0, length)
         yield 1
         total += 1
 
@@ -190,27 +264,25 @@ async def test_long_freezes(dut):
 
 @cocotb.test()
 async def test_alternating_run(dut):
-    """run toggles every clock (1,0,1,0,... then 0,1,0,1,...) over hundreds of words."""
+    """run toggles every clock (1,0,1,0,... then 0,1,0,1,...) over many words."""
     await start(dut)
-    n = max(NWORDS, 300)
-    assert await read_words(dut, n, itertools.cycle([1, 0])) == ref_words(n)
+    assert await read_words(dut, NLONG, cycle([1, 0])) == ref_words(NLONG)
     await reset(dut)
-    assert await read_words(dut, n // 2, itertools.cycle([0, 1])) == ref_words(n // 2)
+    assert await read_words(dut, NLONG // 2, cycle([0, 1])) == ref_words(NLONG // 2)
 
 
 def bursts(rng):
     """Long bursts of 1s (up to 500 clocks) broken by short runs of 0s."""
     while True:
-        yield from itertools.repeat(1, rng.randint(1, 500))
-        yield from itertools.repeat(0, rng.randint(1, 5))
+        yield from repeat(1, rng.randint(1, 500))
+        yield from repeat(0, rng.randint(1, 5))
 
 
 @cocotb.test()
 async def test_long_bursts(dut):
-    """Long runs of 1s with short random gaps, over hundreds of round boundaries."""
+    """Long runs of 1s with short random gaps, over many round boundaries."""
     await start(dut)
-    n = max(NWORDS, 300)
-    assert await read_words(dut, n, bursts(random.Random(4))) == ref_words(n)
+    assert await read_words(dut, NLONG, bursts(Rng(4))) == ref_words(NLONG)
 
 
 @cocotb.test()
@@ -218,6 +290,6 @@ async def test_ignored_inputs(dut):
     """Random ui_in[7:1], uio_in and ena every clock, with stalls: output still
     bit-exact (read_words also checks uio_oe and uio_out[7:2] every clock)."""
     await start(dut)
-    rng = random.Random(5)
+    rng = Rng(5)
     got = await read_words(dut, NWORDS // 2, stalls(0.25, rng), noise=rng)
     assert got == ref_words(NWORDS // 2)
