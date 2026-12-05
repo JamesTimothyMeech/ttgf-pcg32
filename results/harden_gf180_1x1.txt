@@ -1,0 +1,53 @@
+# harden_local.sh on tt_um_jamestimothymeech_pcg32, GF180 1x1 tile, 2026-12-05
+# LibreLane 3.0.14 (ghcr.io/librelane/librelane:3.0.14), tt-support-tools 53ac72e, gf180mcuD open_pdks 54435919ab; precheck PDK e8daeda73c
+# CLOCK_PERIOD 28 ns (35.7 MHz)
+
+## 1. gds
+# Routing stats
+
+| Utilisation (%) | Wire length (um) |
+|-------------|------------------|
+| 75.903 % | 50062 |
+| Metric | Value |
+|---|---|
+| Synthesised cell area (um^2) | 42594 |
+| Core area (um^2) | 51967 |
+| Routing DRC errors | 0 |
+| Magic DRC errors | 0 |
+| LVS errors | 0 |
+| Setup violations (all 9 corners) | 0 |
+| Hold violations (all 9 corners) | 0 |
+
+| Corner (worst of min/nom/max RC) | Setup slack (ns) | Hold slack (ns) |
+|---|---|---|
+| slow: ss, 125 C, 3.0 V | 0.31 | 2.23 |
+| typical: tt, 25 C, 3.3 V | 13.76 | 0.98 |
+| fast: ff, -40 C, 3.6 V | 17.16 | 0.44 |
+
+## 2. gl_test (cocotb on the routed netlist)
+** test.test_golden_and_stream    PASS      256210.00           6.32      40511.83  **
+** test.test_random_stalls        PASS      172130.00           5.77      29839.72  **
+** test.test_idle_after_reset     PASS       17890.00           0.22      79616.20  **
+** test.test_reset_mid_round      PASS      153470.00           5.57      27572.46  **
+** test.test_long_freezes         PASS      103010.00           0.66     155331.52  **
+** test.test_alternating_run      PASS     1152410.00          38.31      30082.52  **
+** test.test_long_bursts          PASS      389510.00          10.63      36637.45  **
+** test.test_ignored_inputs       PASS      170930.00           5.79      29546.39  **
+** TESTS=8 PASS=8 FAIL=0 SKIP=0            2415560.01          73.28      32964.61  **
+
+## 3. precheck
+| Check | Result |
+|-----------|--------|
+| Magic LEF read | ✅ |
+| KLayout pin label overlapping drawing | ✅ |
+| KLayout zero area | ✅ |
+| KLayout Checks | ✅ |
+| Pin check | ✅ |
+| Boundary check | ✅ |
+| Power pin check | ✅ |
+| Layer check | ✅ |
+| Cell name check | ✅ |
+| KLayout GF180MCU DRC | ✅ |
+| Antenna check | ✅ |
+| Analog pin check | ✅ |
+| Verilog syntax check | ✅ |
