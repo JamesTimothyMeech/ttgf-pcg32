@@ -75,5 +75,5 @@ pcg32_tb.run()             # the chip
 pcg32_tb.run('pcg32_gf')   # FPGA board: the bitstream /bitstreams/pcg32_gf.bin
 ```
 
-All 8 tests take about 2.5 minutes on the FPGA board: see `../results/fpga_tt_devkit.txt`.
+All 10 tests take about 3 minutes on the FPGA board: see `../results/fpga_tt_devkit.txt`.
 
