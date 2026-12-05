@@ -38,14 +38,15 @@ Full numbers: [results/harden_gf180_1x1.txt](results/harden_gf180_1x1.txt).
 
 ## Checks
 
-- `cd test && make`: 10 cocotb tests on the RTL, using only the pins. Each one
+- `cd test && make`: 11 cocotb tests on the RTL, using only the pins. Each one
   checks the output bit-exact against the C reference, and every clock it
   checks the 16-clock byte spacing, the strobes, and that frozen pins hold.
   They cover the golden words, random `run` stalls, idle after reset, reset
   in the middle of a byte or round, long freezes at byte and round edges,
   alternating `run`, long bursts, random values on the ignored inputs, and
-  loading new seeds (also mid-stream), checked against `pcg32_srandom_r`.
-- On the TT FPGA Development Kit, the same `test.py` passes 10/10 under microcotb
+  loading new seeds (also mid-stream, and reset winning over load), checked
+  against `pcg32_srandom_r`.
+- On the TT FPGA Development Kit, the same `test.py` passes 11/11 under microcotb
   on the board, and a 16 MB capture at a 16 MHz clock matches the C reference
   byte for byte: [results/fpga_tt_devkit.txt](results/fpga_tt_devkit.txt) and
   [test/README.md](test/README.md).
@@ -53,6 +54,6 @@ Full numbers: [results/harden_gf180_1x1.txt](results/harden_gf180_1x1.txt).
   locally on gf180mcuD with the same LibreLane (3.0.14) and PDK versions as
   `tt-gds-action@ttgf26c`. The precheck runs in CI's own Nix environment
   (`tt/precheck/default.nix`) inside the `nixos/nix` Docker image. It is close
-  to CI but not identical: it pins tt-support-tools (CI uses `main`), runs the
-  tools under Python 3.13 (CI: 3.11), and uses your local iverilog and cocotb
-  for the gate-level test. The GitHub Actions results are the reference.
+  to CI but not identical: it pins tt-support-tools (CI uses `main`), and it
+  uses your local iverilog and cocotb for the gate-level test. Like CI, it runs
+  TT's tools under Python 3.11. The GitHub Actions results are the reference.

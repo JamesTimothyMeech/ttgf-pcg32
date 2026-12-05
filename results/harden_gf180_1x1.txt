@@ -1,6 +1,6 @@
 # harden_local.sh on tt_um_jamestimothymeech_pcg32 (with seed loading), GF180 1x1 tile, 2026-12-05
 # LibreLane 3.0.14 (ghcr.io/librelane/librelane:3.0.14), tt-support-tools 53ac72e, gf180mcuD open_pdks 54435919ab; precheck PDK e8daeda73c
-# CLOCK_PERIOD 29 ns (34.5 MHz)
+# CLOCK_PERIOD 29 ns (34.5 MHz); TT tools under Python 3.11 as in CI
 
 ## 1. gds
 # Routing stats
@@ -25,17 +25,18 @@
 | fast: ff, -40 C, 3.6 V | 17.03 | 0.45 |
 
 ## 2. gl_test (cocotb on the routed netlist)
-** test.test_golden_and_stream      PASS      256230.00           6.33      40496.34  **
-** test.test_random_stalls          PASS      169250.00           5.82      29105.18  **
-** test.test_idle_after_reset       PASS       17910.00           0.23      77357.35  **
-** test.test_reset_mid_round        PASS      153170.00           5.53      27721.44  **
-** test.test_long_freezes           PASS      103030.00           0.69     150334.55  **
-** test.test_alternating_run        PASS     1152450.00          40.68      28332.75  **
-** test.test_long_bursts            PASS      388290.00          10.70      36285.66  **
-** test.test_ignored_inputs         PASS      171150.00           6.01      28465.88  **
-** test.test_load_seed              PASS      408970.00          11.96      34192.46  **
-** test.test_load_mid_stream        PASS       54010.00           1.31      41190.48  **
-** TESTS=10 PASS=10 FAIL=0 SKIP=0            2874460.01          89.26      32203.59  **
+** test.test_golden_and_stream      PASS      256230.00           6.20      41358.95  **
+** test.test_random_stalls          PASS      169250.00           5.69      29750.51  **
+** test.test_idle_after_reset       PASS       17910.00           0.24      75140.26  **
+** test.test_reset_mid_round        PASS      153170.00           5.47      28009.14  **
+** test.test_long_freezes           PASS      103030.00           0.70     147827.15  **
+** test.test_alternating_run        PASS     1152450.00          40.37      28546.52  **
+** test.test_long_bursts            PASS      388290.00          11.03      35218.94  **
+** test.test_ignored_inputs         PASS      171150.00           5.91      28967.98  **
+** test.test_load_seed              PASS      408970.00          12.06      33921.44  **
+** test.test_load_mid_stream        PASS       54010.00           1.32      40816.84  **
+** test.test_reset_beats_load       PASS       44510.00           2.82      15808.13  **
+** TESTS=11 PASS=11 FAIL=0 SKIP=0            2918970.01          91.80      31796.31  **
 
 ## 3. precheck
 | Check | Result |

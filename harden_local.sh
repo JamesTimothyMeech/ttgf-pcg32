@@ -10,9 +10,11 @@
 #
 # Needs Docker, iverilog, and a venv with uv and test/requirements.txt installed
 # (COCOTB_VENV, default ../pcg-project/.venv).
-# The first run makes .venv-tt (Python 3.13, TT's tools, LibreLane) and
+# The first run makes .venv-tt311 (Python 3.11 as in CI, TT's tools, LibreLane) and
 # downloads the LibreLane image (~7.5 GB) and the gf180mcu PDK.
 set -euo pipefail
+# Resolve a caller's COCOTB_VENV before changing directory, so relative paths work.
+[ -n "${COCOTB_VENV:-}" ] && COCOTB_VENV=$(realpath -m "$COCOTB_VENV")
 cd "$(dirname "$0")"
 ROOT=$(pwd)
 WORK="$ROOT/harden/tt"
@@ -35,15 +37,17 @@ git -c user.name=local -c user.email=local@localhost commit -q -m "local hardeni
 git clone -q https://github.com/TinyTapeout/tt-support-tools tt
 git -C tt checkout -q "$TOOLS_REF"
 
-if [ ! -x "$ROOT/.venv-tt/bin/python" ]; then
-    echo "== Making .venv-tt: Python 3.13, TT's tools and LibreLane (first run only)"
-    "$COCOTB_VENV/bin/uv" venv -q --python 3.13 "$ROOT/.venv-tt"
-    "$COCOTB_VENV/bin/uv" pip install -q --python "$ROOT/.venv-tt/bin/python" \
-        -r tt/requirements.txt librelane==3.0.14
+TT_VENV="$ROOT/.venv-tt311"
+if [ ! -x "$TT_VENV/bin/python" ]; then
+    echo "== Making $TT_VENV: Python 3.11, as tt-gds-action uses (first run only)"
+    "$COCOTB_VENV/bin/uv" venv -q --python 3.11 "$TT_VENV"
 fi
+# Every run, so a failed or partial earlier install is completed (quick when up to date).
+"$COCOTB_VENV/bin/uv" pip install -q --python "$TT_VENV/bin/python" \
+    -r tt/requirements.txt librelane==3.0.14
 
 echo "== 1. gds: LibreLane builds the layout"
-source "$ROOT/.venv-tt/bin/activate"
+source "$TT_VENV/bin/activate"
 python tt/tt_tool.py --create-user-config --pdk gf180mcuD
 python tt/tt_tool.py --harden --pdk gf180mcuD
 python tt/tt_tool.py --print-stats --pdk gf180mcuD
@@ -64,7 +68,7 @@ echo "== 3. precheck: Tiny Tapeout's rule checks on the GDS"
 # (KLayout 0.30.8, Magic) plus pip's tt/precheck/requirements.txt. No Nix here,
 # so the same default.nix runs in the nixos/nix image. The extra packages are
 # ones the GitHub Ubuntu runner has outside Nix: Python, pmap, libstdc++.
-"$ROOT/.venv-tt/bin/ciel" enable --pdk-family gf180mcu --pdk-root "$HOME/.ciel-precheck" "$PRECHECK_PDK"
+"$TT_VENV/bin/ciel" enable --pdk-family gf180mcu --pdk-root "$HOME/.ciel-precheck" "$PRECHECK_PDK"
 GDS=$(ls "$WORK"/tt_submission/*.gds)
 docker run --rm -v "$WORK:$WORK" -v "$HOME/.ciel-precheck:/home/runner/pdk" \
     -e PDK_ROOT=/home/runner/pdk -e PDK=gf180mcuD -w "$WORK/tt/precheck" nixos/nix:2.24.10 \
