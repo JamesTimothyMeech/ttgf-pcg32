@@ -1,16 +1,16 @@
-# harden_local.sh on tt_um_jamestimothymeech_pcg32, GF180 1x1 tile, 2026-12-05
+# harden_local.sh on tt_um_jamestimothymeech_pcg32 (with seed loading), GF180 1x1 tile, 2026-12-05
 # LibreLane 3.0.14 (ghcr.io/librelane/librelane:3.0.14), tt-support-tools 53ac72e, gf180mcuD open_pdks 54435919ab; precheck PDK e8daeda73c
-# CLOCK_PERIOD 28 ns (35.7 MHz)
+# CLOCK_PERIOD 29 ns (34.5 MHz)
 
 ## 1. gds
 # Routing stats
 
 | Utilisation (%) | Wire length (um) |
 |-------------|------------------|
-| 75.903 % | 50062 |
+| 76.855 % | 55519 |
 | Metric | Value |
 |---|---|
-| Synthesised cell area (um^2) | 42594 |
+| Synthesised cell area (um^2) | 43535 |
 | Core area (um^2) | 51967 |
 | Routing DRC errors | 0 |
 | Magic DRC errors | 0 |
@@ -20,20 +20,22 @@
 
 | Corner (worst of min/nom/max RC) | Setup slack (ns) | Hold slack (ns) |
 |---|---|---|
-| slow: ss, 125 C, 3.0 V | 0.31 | 2.23 |
-| typical: tt, 25 C, 3.3 V | 13.76 | 0.98 |
-| fast: ff, -40 C, 3.6 V | 17.16 | 0.44 |
+| slow: ss, 125 C, 3.0 V | 0.05 | 2.28 |
+| typical: tt, 25 C, 3.3 V | 12.87 | 0.99 |
+| fast: ff, -40 C, 3.6 V | 17.03 | 0.45 |
 
 ## 2. gl_test (cocotb on the routed netlist)
-** test.test_golden_and_stream    PASS      256210.00           6.32      40511.83  **
-** test.test_random_stalls        PASS      172130.00           5.77      29839.72  **
-** test.test_idle_after_reset     PASS       17890.00           0.22      79616.20  **
-** test.test_reset_mid_round      PASS      153470.00           5.57      27572.46  **
-** test.test_long_freezes         PASS      103010.00           0.66     155331.52  **
-** test.test_alternating_run      PASS     1152410.00          38.31      30082.52  **
-** test.test_long_bursts          PASS      389510.00          10.63      36637.45  **
-** test.test_ignored_inputs       PASS      170930.00           5.79      29546.39  **
-** TESTS=8 PASS=8 FAIL=0 SKIP=0            2415560.01          73.28      32964.61  **
+** test.test_golden_and_stream      PASS      256230.00           6.33      40496.34  **
+** test.test_random_stalls          PASS      169250.00           5.82      29105.18  **
+** test.test_idle_after_reset       PASS       17910.00           0.23      77357.35  **
+** test.test_reset_mid_round        PASS      153170.00           5.53      27721.44  **
+** test.test_long_freezes           PASS      103030.00           0.69     150334.55  **
+** test.test_alternating_run        PASS     1152450.00          40.68      28332.75  **
+** test.test_long_bursts            PASS      388290.00          10.70      36285.66  **
+** test.test_ignored_inputs         PASS      171150.00           6.01      28465.88  **
+** test.test_load_seed              PASS      408970.00          11.96      34192.46  **
+** test.test_load_mid_stream        PASS       54010.00           1.31      41190.48  **
+** TESTS=10 PASS=10 FAIL=0 SKIP=0            2874460.01          89.26      32203.59  **
 
 ## 3. precheck
 | Check | Result |

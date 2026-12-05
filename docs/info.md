@@ -21,8 +21,8 @@ built one bit per clock. Every 64 clocks it produces one 32-bit word, sent on
 - `run` low freezes the design; no byte is lost. `uo_out` and word_strobe hold,
   but byte_strobe still drops after its one clock, so read the byte on that clock.
 
-The layout meets timing up to 35 MHz at every process corner (typical parts
-should reach about 70 MHz). At 35 MHz it gives 2.2 MB/s of random bytes.
+The layout meets timing up to 34 MHz at every process corner (typical parts
+should reach about 60 MHz). At 34 MHz it gives 2.1 MB/s of random bytes.
 
 ## How to test
 
