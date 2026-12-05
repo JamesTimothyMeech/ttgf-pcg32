@@ -345,3 +345,30 @@ async def test_load_mid_stream(dut):
         got = await read_words(dut, 4, stalls(0.3, rng))
         assert got == ref_words(4, initstate), f"bad stream after load ({nwords}, {extra}, {run})"
 
+
+
+@cocotb.test()
+async def test_reset_beats_load(dut):
+    """Reset, load and run all high together: reset wins, so after releasing
+    them the stream is the default seed (42). Releasing reset while load is
+    still held then loads normally."""
+    await start(dut)
+    rng = Rng(8)
+    for rclocks in [1, 3, 16, 20]:
+        await read_words(dut, 1, stalls(0.3, rng))
+        dut.rst_n.value = 0
+        for _ in range(rclocks):            # random seed nibbles: reset must ignore them
+            dut.ui_in.value = 0b11 | (rng.getrandbits(4) << 2)
+            await tick(dut)
+        dut.rst_n.value = 1
+        dut.ui_in.value = 0
+        assert int(dut.uo_out.value) == 0, "uo_out not cleared"
+        assert await read_words(dut, 6) == GOLDEN, f"reset did not win over load ({rclocks} clocks)"
+    # Reset released while load stays high: the 16 load clocks after it count.
+    initstate = rng.getrandbits(32)
+    dut.rst_n.value = 0
+    dut.ui_in.value = 0b10
+    await tick(dut)
+    dut.rst_n.value = 1
+    await load_state(dut, seeded_state(initstate))
+    assert await read_words(dut, 4) == ref_words(4, initstate), "bad load right after reset"

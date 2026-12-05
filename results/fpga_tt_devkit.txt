@@ -23,9 +23,9 @@ Real run time: 144.0000s (0.00 steps/s avg)
 16,000,000 bytes in 43 s; first 4096 words match the C reference;
 cmp with pcg-project sim/obj_stream/Vpcg32 (the RTL stream checked against the C code): identical
 
-## 3. With seed loading (branch seed-load): test/test.py, 10 tests, on the board under microcotb
-All 10 tests passed
-  PASS  test_golden_and_stream                    0.0000ns  7.0000s
+## 3. With seed loading: test/test.py, 11 tests, on the board under microcotb
+All 11 tests passed
+  PASS  test_golden_and_stream                    0.0000ns  6.0000s
   PASS  test_random_stalls                        0.0000ns  5.0000s
   PASS  test_idle_after_reset                     0.0000ns  5.0000s
   PASS  test_reset_mid_round                      0.0000ns  41.0000s
@@ -35,4 +35,5 @@ All 10 tests passed
   PASS  test_ignored_inputs                       0.0000ns  6.0000s
   PASS  test_load_seed                            0.0000ns  20.0000s
   PASS  test_load_mid_stream                      0.0000ns  14.0000s
-Real run time: 179.0000s (0.00 steps/s avg)
+  PASS  test_reset_beats_load                     0.0000ns  12.0000s
+Real run time: 190.0000s (0.00 steps/s avg)
