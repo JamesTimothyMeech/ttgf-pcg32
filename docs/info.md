@@ -1,0 +1,30 @@
+## How it works
+
+A PCG32 random number generator (PCG-XSH-RR: 64-bit state, 32-bit output) that
+matches `pcg32_random_r()` from the pcg-random.org minimal C code, seeded with
+`initstate = 42, initseq = 54`.
+
+To fit in one tile, it works one bit at a time. The 64-bit multiply in the state
+update takes 64 clocks (one multiplier bit per clock), and each output byte is
+built one bit per clock. Every 64 clocks it produces one 32-bit word, sent on
+`uo_out` as four bytes, low byte first, one new byte every 16 clocks while
+`ui_in[0]` (run) is high.
+
+- `uio_out[1]` (byte_strobe) is high for one clock each time `uo_out` changes.
+- `uio_out[0]` (word_strobe) is high while `uo_out` holds the first byte of a word.
+- `run` low freezes the design; no byte is lost.
+
+The layout meets timing up to 35 MHz at every process corner (typical parts
+should reach about 70 MHz). At 35 MHz it gives 2.2 MB/s of random bytes.
+
+## How to test
+
+Hold reset with `run` low, release reset, then set `run` high. On every clock
+where `byte_strobe` is high, read `uo_out`. The first words, assembled low byte
+first, are
+
+`0xa15c02b7 0x7b47f409 0xba1d3330 0x83d2f293 0xbfa4784b 0xcbed606e`
+
+## External hardware
+
+None. The demoboard's RP2350 can stream the bytes to a PC for statistical tests.
