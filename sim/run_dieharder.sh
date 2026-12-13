@@ -32,10 +32,12 @@ esac
 } > "$OUT"
 # Run the stream through a FIFO rather than a pipeline, so both exit statuses can be checked
 # (POSIX sh has no pipefail).
-FIFO=$(mktemp -u "${TMPDIR:-/tmp}/dieharder_stream.XXXXXX")
-mkfifo "$FIFO"
+# The FIFO lives in a private (0700) directory, so no other user can open it.
+FDIR=$(mktemp -d "${TMPDIR:-/tmp}/dieharder_stream.XXXXXX")
+FIFO=$FDIR/stream
+trap 'rm -f "$FIFO"; rmdir "$FDIR"' EXIT
+mkfifo -m 600 "$FIFO"
 SPID= DPID=
-trap 'rm -f "$FIFO"' EXIT
 # On cancellation, stop and reap both children so no simulation or USB capture is left running.
 cancel() {
   kill $SPID $DPID 2> /dev/null || :

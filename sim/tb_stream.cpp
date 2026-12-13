@@ -4,6 +4,7 @@
 // It drives the pins as the board does: reset with run low, then run high, and takes uo_out
 // on every clock where byte_strobe (uio_out[1]) is high. The first 4096 words are checked
 // against PCG32 (initstate 42, initseq 54) before anything is written.
+#include <cerrno>
 #include <cstdio>
 #include <cstdint>
 #include "Vtt_um_jamestimothymeech_pcg32.h"
@@ -39,7 +40,10 @@ int main(int argc, char** argv) {
             if (++words == 4096) fprintf(stderr, "first 4096 words match the C reference\n");
         }
         if (n == sizeof buf) {
-            if (fwrite(buf, sizeof buf, 1, stdout) != 1) return 0;   // reader closed
+            if (fwrite(buf, sizeof buf, 1, stdout) != 1) {
+                if (errno == EPIPE) return 0;                // reader closed (SIGPIPE ignored)
+                perror("tb_stream: write"); return 1;        // any other write error is a failure
+            }
             n = 0;
         }
     }
