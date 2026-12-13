@@ -12,7 +12,7 @@ $(BIN): tb_stream.cpp ../src/$(TOP).sv
 	verilator $(VFLAGS) --Mdir obj_stream --top-module $(TOP) ../src/$(TOP).sv tb_stream.cpp
 
 dieharder: $(BIN)
-	./$(BIN) | dieharder -g 200 -a | tee ../results/dieharder_verilator.txt
+	sh run_dieharder.sh verilator
 
 clean:
 	rm -rf obj_stream

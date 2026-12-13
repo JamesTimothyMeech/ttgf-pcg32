@@ -14,3 +14,4 @@ test/gate_level_netlist.v
 harden/
 .venv-tt*/
 sim/obj_stream/
+results/*_stream.log

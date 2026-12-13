@@ -30,5 +30,22 @@ esac
   echo "# dieharder -a on the serial PCG32 design (initstate 42, initseq 54): $DESC"
   echo "# started $(date '+%F %T'); live stream, no rewinds"
 } > "$OUT"
-$STREAM 2> "$LOG" | stdbuf -oL dieharder -g 200 -a >> "$OUT"
+# Run the stream through a FIFO rather than a pipeline, so both exit statuses can be checked
+# (POSIX sh has no pipefail).
+FIFO=$(mktemp -u "${TMPDIR:-/tmp}/dieharder_stream.XXXXXX")
+mkfifo "$FIFO"
+trap 'rm -f "$FIFO"' EXIT
+$STREAM 2> "$LOG" > "$FIFO" &
+SPID=$!
+DS=0; stdbuf -oL dieharder -g 200 -a < "$FIFO" >> "$OUT" || DS=$?
+SS=0; wait $SPID || SS=$?
+fail() { echo "# FAILED $(date '+%F %T'): $1" >> "$OUT"; echo "$0: $1" >&2; exit 1; }
+[ "$DS" -eq 0 ] || fail "dieharder exited with status $DS"
+grep -q 'first 4096 words match' "$LOG" || fail "stream did not pass the reference check (see $LOG)"
+# Once dieharder has finished it closes the pipe, so the stream may then die of SIGPIPE (141)
+# or, for the Python capture host, a BrokenPipeError. Any other failure is real.
+case "$SS" in
+  0|141) ;;
+  *) grep -q BrokenPipeError "$LOG" || fail "stream exited with status $SS (see $LOG)" ;;
+esac
 echo "# finished $(date '+%F %T')" >> "$OUT"
