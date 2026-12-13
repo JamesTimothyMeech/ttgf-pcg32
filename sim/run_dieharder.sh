@@ -18,11 +18,11 @@ PCG=${PCG_PROJECT:-../pcg-project}
 case "$SRC" in
   verilator)
     make -s -C sim
-    STREAM="sim/obj_stream/Vtt_um_jamestimothymeech_pcg32"
+    stream() { sim/obj_stream/Vtt_um_jamestimothymeech_pcg32; }
     DESC="Verilator $(verilator --version | cut -d' ' -f2), src/tt_um_jamestimothymeech_pcg32.sv" ;;
   fpga)
     "$PCG/.venv/bin/mpremote" reset; sleep 7
-    STREAM="$PCG/.venv/bin/python3 -u $PCG/host/capture_host.py --project pcg32_seed --pio-hz 48000000 --bytes 0 -"
+    stream() { "$PCG/.venv/bin/python3" -u "$PCG/host/capture_host.py" --project pcg32_seed --pio-hz 48000000 --bytes 0 -; }
     DESC="TT FPGA Development Kit (iCE40UP5K), bitstream pcg32_seed, 24 MHz project clock, USB capture" ;;
   *) echo "usage: $0 verilator|fpga"; exit 1 ;;
 esac
@@ -34,10 +34,21 @@ esac
 # (POSIX sh has no pipefail).
 FIFO=$(mktemp -u "${TMPDIR:-/tmp}/dieharder_stream.XXXXXX")
 mkfifo "$FIFO"
+SPID= DPID=
 trap 'rm -f "$FIFO"' EXIT
-$STREAM 2> "$LOG" > "$FIFO" &
+# On cancellation, stop and reap both children so no simulation or USB capture is left running.
+cancel() {
+  kill $SPID $DPID 2> /dev/null || :
+  wait 2> /dev/null || :
+  echo "# CANCELLED $(date '+%F %T') by SIG$1" >> "$OUT"
+  exit 1
+}
+trap 'cancel HUP' HUP; trap 'cancel INT' INT; trap 'cancel TERM' TERM
+stream 2> "$LOG" > "$FIFO" &
 SPID=$!
-DS=0; stdbuf -oL dieharder -g 200 -a < "$FIFO" >> "$OUT" || DS=$?
+stdbuf -oL dieharder -g 200 -a < "$FIFO" >> "$OUT" &
+DPID=$!
+DS=0; wait $DPID || DS=$?
 SS=0; wait $SPID || SS=$?
 fail() { echo "# FAILED $(date '+%F %T'): $1" >> "$OUT"; echo "$0: $1" >&2; exit 1; }
 [ "$DS" -eq 0 ] || fail "dieharder exited with status $DS"
